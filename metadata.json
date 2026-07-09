@@ -1,0 +1,6 @@
+{
+  "name": "Clinic & Pharmacy ERP",
+  "description": "An offline-first, multi-device synchronized Clinic Management and Pharmacy Store ERP with intelligent billing, automated inventory, dealer ledger, and Gemini-powered invoice OCR extraction.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
