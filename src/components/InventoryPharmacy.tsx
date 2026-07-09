@@ -12,13 +12,15 @@ interface InventoryPharmacyProps {
   onAddMedicine: (medicineData: Omit<Medicine, "id" | "createdAt" | "updatedAt" | "isDeleted">) => void;
   onUpdateStock: (id: string, newStock: number) => void;
   onDeleteMedicine: (id: string) => void;
+  onUpdateMedicine?: (id: string, updatedData: Partial<Medicine>) => void;
 }
 
 export default function InventoryPharmacy({
   medicines,
   onAddMedicine,
   onUpdateStock,
-  onDeleteMedicine
+  onDeleteMedicine,
+  onUpdateMedicine
 }: InventoryPharmacyProps) {
   // Inventory UI Filter State
   const [selectedCategory, setSelectedCategory] = useState<MedicineCategory | "ALL">("ALL");
@@ -28,11 +30,19 @@ export default function InventoryPharmacy({
 
   // Order List state
   const [orderListChecked, setOrderListChecked] = useState<Record<string, boolean>>({});
+  const [orderQuantities, setOrderQuantities] = useState<Record<string, number>>({});
   const [showOrderListDrawer, setShowOrderListDrawer] = useState(false);
-  const [orderSupplier, setOrderSupplier] = useState("Aman Pharma Distributors");
+  const [orderSupplier, setOrderSupplier] = useState("ALL");
+
+  const [manualAddSearch, setManualAddSearch] = useState("");
+
 
   // Add Medicine Form state
   const [showAddForm, setShowAddForm] = useState(false);
+
+  const [showEditMedForm, setShowEditMedForm] = useState(false);
+  const [editingMed, setEditingMed] = useState<any>({});
+
   const [newMed, setNewMed] = useState({
     name: "",
     genericName: "",
@@ -97,16 +107,18 @@ export default function InventoryPharmacy({
     const orderDetails = selectedMedIds
       .map((id) => {
         const med = medicines.find((m) => m.id === id);
-        return med ? `- ${med.name} (Qty required: ${med.minimumStock * 3})` : "";
+        const qty = orderQuantities[id] || (med ? med.minimumStock * 3 : 0);
+        return med ? `- ${med.name} (Qty required: ${qty})` : "";
       })
       .filter(Boolean)
       .join("\n");
 
-    const link = `https://wa.me/+919876543210?text=${encodeURIComponent(
-      `Purchase Order to: ${orderSupplier}\nPlease dispatch the following stock requirements:\n\n${orderDetails}\n\nGenerated from Aman ERP Smart Order List.`
+    const link = `https://wa.me/?text=${encodeURIComponent(
+      `Purchase Order\nSupplier: ${orderSupplier}\nPlease dispatch the following stock requirements:\n\n${orderDetails}\n\nGenerated from Aman ERP Smart Order List.`
     )}`;
     window.open(link, "_blank");
     setOrderListChecked({});
+    setOrderQuantities({});
     setShowOrderListDrawer(false);
   };
 
@@ -311,6 +323,15 @@ export default function InventoryPharmacy({
                           className="p-1.5 hover:bg-rose-500/10 text-slate-500 hover:text-rose-400 rounded-lg transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingMed(med);
+                            setShowEditMedForm(true);
+                          }}
+                          className="p-1.5 hover:bg-indigo-500/10 text-slate-500 hover:text-indigo-400 rounded-lg transition-colors ml-1"
+                        >
+                          <Edit3 className="w-4 h-4" />
                         </button>
                       </td>
                     </tr>
@@ -537,49 +558,112 @@ export default function InventoryPharmacy({
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-slate-400 font-semibold text-xs mb-1">Choose Pharma Supplier Partner</label>
+                  <label className="block text-slate-400 font-semibold text-xs mb-1">Filter by Supplier / Company</label>
                   <select
                     value={orderSupplier}
                     onChange={(e) => setOrderSupplier(e.target.value)}
                     className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded focus:outline-none focus:border-indigo-500 transition-colors text-xs"
                   >
-                    <option value="Aman Pharma Distributors">Aman Pharma Distributors</option>
-                    <option value="Sanofi Abbott Allied Distributors">Sanofi Abbott Allied Distributors</option>
-                    <option value="Cipla Med Logistics">Cipla Med Logistics</option>
+                    <option value="ALL">All Suppliers</option>
+                    {Array.from(new Set(medicines.map(m => m.company).filter(Boolean))).map(company => (
+                      <option key={company} value={company}>{company}</option>
+                    ))}
                   </select>
                 </div>
+
+                <div className="pt-2 border-t border-slate-800">
+                  <label className="block text-slate-400 font-semibold text-xs mb-1">Manually Add to Order</label>
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-2 w-3.5 h-3.5 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Search medicine to add..."
+                      value={manualAddSearch}
+                      onChange={(e) => setManualAddSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-700 text-white rounded focus:outline-none focus:border-indigo-500 text-xs"
+                    />
+                    {manualAddSearch && (
+                      <div className="absolute top-full left-0 right-0 mt-1 max-h-32 overflow-y-auto bg-slate-800 border border-slate-700 rounded shadow-xl z-10">
+                        {activeMeds
+                          .filter(m => m.name.toLowerCase().includes(manualAddSearch.toLowerCase()) || m.genericName.toLowerCase().includes(manualAddSearch.toLowerCase()))
+                          .map(m => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => {
+                                setOrderListChecked({ ...orderListChecked, [m.id]: true });
+                                if (!orderQuantities[m.id]) {
+                                  setOrderQuantities({ ...orderQuantities, [m.id]: m.minimumStock * 3 || 10 });
+                                }
+                                setManualAddSearch("");
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs text-slate-300 hover:bg-indigo-600 hover:text-white transition-colors"
+                            >
+                              <div className="font-bold">{m.name}</div>
+                              <div className="text-[10px] opacity-80">Stock: {m.currentStock}</div>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
 
                 {/* Items selection checklist */}
                 <span className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Select Medicines to Procure</span>
                 <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
-                  {lowStockItems.length === 0 ? (
-                    <p className="text-center text-xs text-slate-500 py-6">All items are fully stocked.</p>
-                  ) : (
-                    lowStockItems.map((med) => (
-                      <label key={med.id} className="flex justify-between items-center p-2.5 bg-slate-800/40 hover:bg-slate-800/80 rounded border border-slate-700 cursor-pointer text-xs transition-colors">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={orderListChecked[med.id] || false}
-                            onChange={(e) => {
-                              setOrderListChecked({
-                                ...orderListChecked,
-                                [med.id]: e.target.checked
-                              });
-                            }}
-                            className="rounded bg-slate-900 border-slate-600 text-indigo-500 focus:ring-0 focus:ring-offset-0"
-                          />
-                          <div>
-                            <span className="font-semibold text-slate-200">{med.name}</span>
-                            <span className="text-[10px] text-slate-500 block font-mono">Current Stock: {med.currentStock} units</span>
+                  {/* Always show manually checked items first, then low stock items */}
+                  {(() => {
+                    const lowStockSet = new Set(lowStockItems.map(m => m.id));
+                    const checkedIds = Object.keys(orderListChecked).filter(id => orderListChecked[id]);
+                    const checkedNotInLow = checkedIds.filter(id => !lowStockSet.has(id));
+                    
+                    const listToRender = [
+                      ...activeMeds.filter(m => checkedNotInLow.includes(m.id)),
+                      ...lowStockItems.filter(m => orderSupplier === "ALL" || m.company === orderSupplier)
+                    ];
+                    
+                    const uniqueList = Array.from(new Set(listToRender));
+
+                    if (uniqueList.length === 0) {
+                      return <p className="text-center text-xs text-slate-500 py-6">All items are fully stocked for this supplier.</p>;
+                    }
+                    
+                    return uniqueList.map((med) => (
+                      <div key={med.id} className="flex flex-col gap-2 p-2.5 bg-slate-800/40 rounded border border-slate-700 text-xs transition-colors">
+                        <label className="flex justify-between items-center cursor-pointer">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={orderListChecked[med.id] || false}
+                              onChange={(e) => {
+                                setOrderListChecked({
+                                  ...orderListChecked,
+                                  [med.id]: e.target.checked
+                                });
+                              }}
+                              className="rounded bg-slate-900 border-slate-600 text-indigo-500 focus:ring-0 focus:ring-offset-0"
+                            />
+                            <div>
+                              <span className="font-semibold text-slate-200">{med.name}</span>
+                              <span className="text-[10px] text-slate-500 block font-mono">Current Stock: {med.currentStock} units</span>
+                            </div>
                           </div>
-                        </div>
-                        <span className="font-bold text-[10px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded font-mono">
-                          Order x{med.minimumStock * 3}
-                        </span>
-                      </label>
-                    ))
-                  )}
+                        </label>
+                        {orderListChecked[med.id] && (
+                          <div className="flex items-center justify-between pl-6">
+                            <span className="text-[10px] text-slate-400 font-semibold">Order Qty:</span>
+                            <input
+                              type="number"
+                              value={orderQuantities[med.id] !== undefined ? orderQuantities[med.id] : med.minimumStock * 3}
+                              onChange={(e) => setOrderQuantities({ ...orderQuantities, [med.id]: parseInt(e.target.value) || 0 })}
+                              className="w-20 p-1 bg-slate-900 border border-slate-700 text-white rounded text-center focus:outline-none focus:border-indigo-500 font-mono text-[10px]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    ));
+                  })()}
                 </div>
               </div>
             </div>
@@ -599,6 +683,151 @@ export default function InventoryPharmacy({
           </div>
         </div>
       )}
+
+      {showEditMedForm && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs overflow-y-auto">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-2xl p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-lg font-bold text-white mb-6">Edit Medicine Details</h4>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (onUpdateMedicine && editingMed.id) {
+                onUpdateMedicine(editingMed.id, editingMed);
+              }
+              setShowEditMedForm(false);
+            }} className="space-y-5">
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Medicine Trade Name</label>
+                  <input
+                    type="text" required
+                    value={editingMed.name || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, name: e.target.value })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Generic Content Name</label>
+                  <input
+                    type="text" required
+                    value={editingMed.genericName || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, genericName: e.target.value })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Manufacturing Brand</label>
+                  <input
+                    type="text" required
+                    value={editingMed.brand || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, brand: e.target.value })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Drug Category</label>
+                  <select
+                    value={editingMed.category || "Tablets"}
+                    onChange={(e) => setEditingMed({ ...editingMed, category: e.target.value as MedicineCategory })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  >
+                    {Object.values(MedicineCategory).map(cat => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-4">
+                 <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Purchase Price (₹)</label>
+                  <input
+                    type="number" step="any" required
+                    value={editingMed.purchasePrice || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, purchasePrice: parseFloat(e.target.value) })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">MRP (₹)</label>
+                  <input
+                    type="number" step="any" required
+                    value={editingMed.mrp || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, mrp: parseFloat(e.target.value) })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Selling Price (₹)</label>
+                  <input
+                    type="number" step="any" required
+                    value={editingMed.sellingPrice || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, sellingPrice: parseFloat(e.target.value) })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-emerald-400 font-bold rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-4 border-t border-slate-800 pt-4">
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Current Stock</label>
+                  <input
+                    type="number" required
+                    value={editingMed.currentStock || 0}
+                    onChange={(e) => setEditingMed({ ...editingMed, currentStock: parseInt(e.target.value) || 0 })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white font-mono rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Min Stock Limit</label>
+                  <input
+                    type="number" required
+                    value={editingMed.minimumStock || 0}
+                    onChange={(e) => setEditingMed({ ...editingMed, minimumStock: parseInt(e.target.value) || 0 })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white font-mono rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Batch Number</label>
+                  <input
+                    type="text" required
+                    value={editingMed.batchNumber || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, batchNumber: e.target.value })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white font-mono rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Expiry Date</label>
+                  <input
+                    type="date" required
+                    value={editingMed.expiryDate || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, expiryDate: e.target.value })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white font-mono rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowEditMedForm(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl font-bold transition-colors"
+                >
+                  Cancel Edit
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold shadow-[0_0_15px_rgba(79,70,229,0.3)] transition-colors flex items-center gap-2"
+                >
+                  <Check className="w-4 h-4" />
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

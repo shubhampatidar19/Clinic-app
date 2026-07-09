@@ -479,6 +479,21 @@ export default function App() {
   // === DATABASE ACTIONS (OFFLINE-FIRST QUEUEING) ===
 
   // 1. Medicines
+
+  const handleUpdateMedicine = (id: string, updatedData: Partial<Medicine>) => {
+    setMedicines((prev) =>
+      prev.map((m) => {
+        if (m.id === id) {
+          const updated = { ...m, ...updatedData, updatedAt: new Date().toISOString() };
+          setPendingQueue((pq) => ({ ...pq, medicines: [...pq.medicines, updated] }));
+          logAudit("UPDATE_MEDICINE", `Updated medicine: ${updated.name}`);
+          return updated;
+        }
+        return m;
+      })
+    );
+  };
+
   const handleAddMedicine = (medData: Omit<Medicine, "id" | "createdAt" | "updatedAt" | "isDeleted">) => {
     const newMed: Medicine = {
       ...medData,
@@ -550,6 +565,62 @@ export default function App() {
     setPatients((prev) => [...prev, newPatient]);
     setPendingQueue((prev) => ({ ...prev, patients: [...prev.patients, newPatient] }));
     logAudit("ADD_PATIENT", `Registered patient profile: ${newPatient.name}`);
+  };
+
+  const handleUpdatePatient = (id: string, updatedData: Partial<Patient>) => {
+    setPatients((prev) =>
+      prev.map((p) => {
+        if (p.id === id) {
+          const updated = { ...p, ...updatedData, updatedAt: new Date().toISOString() };
+          setPendingQueue((pq) => ({ ...pq, patients: [...pq.patients, updated] }));
+          logAudit("UPDATE_PATIENT", `Updated patient profile: ${updated.name}`);
+          return updated;
+        }
+        return p;
+      })
+    );
+  };
+
+  const handleUpdateVisit = (id: string, updatedData: Partial<VisitHistory>) => {
+    setVisitHistory((prev) =>
+      prev.map((v) => {
+        if (v.id === id) {
+          const updated = { ...v, ...updatedData, updatedAt: new Date().toISOString() };
+          setPendingQueue((pq) => ({ ...pq, visitHistory: [...pq.visitHistory, updated] }));
+          logAudit("UPDATE_VISIT", `Updated visit: ${id}`);
+          return updated;
+        }
+        return v;
+      })
+    );
+  };
+  
+  const handleUpdateBill = (id: string, updatedData: Partial<Bill>) => {
+    setBills((prev) =>
+      prev.map((b) => {
+        if (b.id === id) {
+          const updated = { ...b, ...updatedData, updatedAt: new Date().toISOString() };
+          setPendingQueue((pq) => ({ ...pq, bills: [...pq.bills, updated] }));
+          logAudit("UPDATE_BILL", `Updated bill: ${updated.billNumber}`);
+          return updated;
+        }
+        return b;
+      })
+    );
+  };
+
+  const handleUpdatePurchaseInvoice = (id: string, updatedData: Partial<PurchaseInvoice>) => {
+    setPurchases((prev) =>
+      prev.map((p) => {
+        if (p.id === id) {
+          const updated = { ...p, ...updatedData, updatedAt: new Date().toISOString() };
+          setPendingQueue((pq) => ({ ...pq, purchases: [...pq.purchases, updated] }));
+          logAudit("UPDATE_PURCHASE", `Updated purchase invoice: ${updated.invoiceNumber}`);
+          return updated;
+        }
+        return p;
+      })
+    );
   };
 
   const handleAddClinicalVisit = (visitData: Omit<VisitHistory, "id" | "createdAt" | "updatedAt" | "isDeleted">) => {
@@ -1118,6 +1189,9 @@ export default function App() {
               userRole={currentUser.role}
               userEmail={currentUser.email}
               onAddPatient={handleAddPatient}
+              onUpdatePatient={handleUpdatePatient}
+              onUpdateVisit={handleUpdateVisit}
+              onUpdateBill={handleUpdateBill}
               onAddVisit={handleAddClinicalVisit}
               onRecordPayment={handleRecordPatientPayment}
               onTriggerGenerateBill={(pat) => {
@@ -1145,6 +1219,7 @@ export default function App() {
             <InventoryPharmacy
               medicines={medicines}
               onAddMedicine={handleAddMedicine}
+              onUpdateMedicine={handleUpdateMedicine}
               onUpdateStock={handleUpdateMedicineStock}
               onDeleteMedicine={handleDeleteMedicine}
             />
@@ -1155,6 +1230,7 @@ export default function App() {
               dealers={dealers}
               medicines={medicines}
               onAddPurchaseInvoice={handleAddPurchaseInvoice}
+              onUpdatePurchaseInvoice={handleUpdatePurchaseInvoice}
             />
           )}
 
@@ -1172,6 +1248,8 @@ export default function App() {
               bills={bills}
               medicines={medicines}
               purchases={purchases}
+              onUpdateBill={handleUpdateBill}
+              onUpdatePurchaseInvoice={handleUpdatePurchaseInvoice}
             />
           )}
 

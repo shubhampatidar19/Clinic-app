@@ -11,14 +11,28 @@ interface ReportsModuleProps {
   bills: Bill[];
   medicines: Medicine[];
   purchases: PurchaseInvoice[];
+  onUpdateBill?: (id: string, updatedData: Partial<Bill>) => void;
+  onUpdatePurchaseInvoice?: (id: string, updatedData: Partial<PurchaseInvoice>) => void;
 }
 
 export default function ReportsModule({
   bills,
   medicines,
-  purchases
+  purchases,
+  onUpdateBill,
+  onUpdatePurchaseInvoice
 }: ReportsModuleProps) {
   const [reportRange, setReportRange] = useState<"TODAY" | "WEEK" | "MONTH" | "YEAR">("TODAY");
+
+  const [showEditBill, setShowEditBill] = useState(false);
+  const [editingBill, setEditingBill] = useState<any>({});
+
+  const [showViewBill, setShowViewBill] = useState(false);
+  const [viewingBill, setViewingBill] = useState<any>(null);
+  const [showViewPurchase, setShowViewPurchase] = useState(false);
+  const [viewingPurchase, setViewingPurchase] = useState<any>(null);
+
+
 
   // Filter bills by date range
   const activeBills = bills.filter((b) => !b.isDeleted);
@@ -51,7 +65,7 @@ export default function ReportsModule({
   const getFilteredPurchases = () => {
     const now = new Date();
     return purchases.filter((p) => {
-      const invoiceDate = new Date(p.date);
+      const invoiceDate = new Date(p.purchaseDate);
       const diffMs = now.getTime() - invoiceDate.getTime();
       const diffDays = diffMs / (1000 * 60 * 60 * 24);
 
@@ -163,7 +177,7 @@ export default function ReportsModule({
               csvContent += "Invoice Number,Date,Dealer Name,Total Amount\n";
 
               filteredPurchases.forEach((p) => {
-                csvContent += `${p.invoiceNumber},${new Date(p.date).toLocaleString()},${p.dealerName},${p.totalAmount}\n`;
+                csvContent += `${p.invoiceNumber},${new Date(p.purchaseDate).toLocaleString()},${p.dealerName},${p.totalAmount}\n`;
               });
 
               const encodedUri = encodeURI(csvContent);
@@ -301,6 +315,106 @@ export default function ReportsModule({
           </div>
         </div>
       </div>
+
+
+      {showViewBill && viewingBill && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-lg p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">View Sales Invoice - {viewingBill.billNumber}</h4>
+            <div className="space-y-4">
+              <div className="flex justify-between text-slate-300 border-b border-slate-800 pb-2">
+                <span>Patient: <strong className="text-white">{viewingBill.patientName}</strong></span>
+                <span>Date: {new Date(viewingBill.dateTime).toLocaleString()}</span>
+              </div>
+              
+              <div className="space-y-2">
+                <div className="grid grid-cols-4 font-bold text-slate-400 mb-1 border-b border-slate-800 pb-1">
+                  <div className="col-span-2">Item</div>
+                  <div className="text-right">Qty</div>
+                  <div className="text-right">Total</div>
+                </div>
+                <div className="max-h-[250px] overflow-y-auto space-y-2">
+                  {viewingBill.items.map((item: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-4 text-slate-300">
+                      <div className="col-span-2">{item.name} <span className="text-[10px] text-slate-500 block">Rate: ₹{(item.total / item.quantitySold).toFixed(2)}</span></div>
+                      <div className="text-right">{item.quantitySold} {item.soldUnitType}</div>
+                      <div className="text-right font-mono text-emerald-400">₹{item.total.toFixed(2)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800 pt-2 grid grid-cols-2 text-slate-300">
+                <div>Subtotal: ₹{viewingBill.subtotal.toFixed(2)}</div>
+                <div className="text-right">Discount: ₹{viewingBill.discount.toFixed(2)}</div>
+                <div>Tax: ₹{viewingBill.tax.toFixed(2)}</div>
+                <div className="text-right font-bold text-emerald-400">Total: ₹{viewingBill.totalAmount.toFixed(2)}</div>
+              </div>
+
+              <div className="flex justify-end pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowViewBill(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Close</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEditBill && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-md p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">Edit Sales Invoice</h4>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (onUpdateBill && editingBill.id) {
+                onUpdateBill(editingBill.id, {
+                  totalAmount: parseFloat(editingBill.totalAmount) || 0,
+                  discount: parseFloat(editingBill.discount) || 0,
+                  paymentMode: editingBill.paymentMode
+                });
+              }
+              setShowEditBill(false);
+            }} className="space-y-4">
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Total Amount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={editingBill.totalAmount || ""}
+                  onChange={(e) => setEditingBill({ ...editingBill, totalAmount: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Discount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={editingBill.discount || ""}
+                  onChange={(e) => setEditingBill({ ...editingBill, discount: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Payment Mode</label>
+                <select
+                  value={editingBill.paymentMode || "CASH"}
+                  onChange={(e) => setEditingBill({ ...editingBill, paymentMode: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="CASH">CASH</option>
+                  <option value="CREDIT">CREDIT</option>
+                  <option value="UPI">UPI / ONLINE</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowEditBill(false)} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

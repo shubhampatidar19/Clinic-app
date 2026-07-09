@@ -11,6 +11,7 @@ interface PurchaseModuleProps {
   dealers: Dealer[];
   medicines: Medicine[];
   onAddPurchaseInvoice: (invoiceData: Omit<PurchaseInvoice, "id" | "createdAt" | "updatedAt" | "isDeleted">) => void;
+  onUpdatePurchaseInvoice?: (id: string, updatedData: Partial<PurchaseInvoice>) => void;
 }
 
 const SAMPLE_OCR_INVOICE_TXT = `
@@ -45,9 +46,18 @@ GRAND TOTAL INVOICE: ₹30,800.00
 export default function PurchaseModule({
   dealers,
   medicines,
-  onAddPurchaseInvoice
+  onAddPurchaseInvoice,
+  onUpdatePurchaseInvoice
 }: PurchaseModuleProps) {
   const [activeTab, setActiveTab] = useState<"MANUAL" | "AI_OCR" | "BULK_EXCEL">("MANUAL");
+
+  const [showEditPurchase, setShowEditPurchase] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<any>({});
+
+  const [showViewPurchase, setShowViewPurchase] = useState(false);
+  const [viewingPurchase, setViewingPurchase] = useState<any>(null);
+
+
 
   // === MANUAL PURCHASE FORM STATE ===
   const [selectedDealerId, setSelectedDealerId] = useState("");
@@ -790,6 +800,121 @@ export default function PurchaseModule({
           )}
         </div>
       )}
+
+
+      {showViewPurchase && viewingPurchase && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-2xl p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">View Purchase Invoice - {viewingPurchase.invoiceNumber}</h4>
+            <div className="space-y-4">
+              <div className="flex justify-between text-slate-300 border-b border-slate-800 pb-2">
+                <span>Dealer: <strong className="text-white">{viewingPurchase.dealerName}</strong></span>
+                <span>Date: {new Date(viewingPurchase.purchaseDate).toLocaleString()}</span>
+              </div>
+              
+              <div className="space-y-2">
+                <div className="grid grid-cols-6 font-bold text-slate-400 mb-1 border-b border-slate-800 pb-1">
+                  <div className="col-span-2">Item Name</div>
+                  <div className="text-right">Qty</div>
+                  <div className="text-right">Free</div>
+                  <div className="text-right">Rate</div>
+                  <div className="text-right">Total</div>
+                </div>
+                <div className="max-h-[300px] overflow-y-auto space-y-2">
+                  {viewingPurchase.items.map((item: any, idx: number) => (
+                    <div key={idx} className="grid grid-cols-6 text-slate-300">
+                      <div className="col-span-2">{item.medicineName}</div>
+                      <div className="text-right">{item.quantity} {item.purchaseUnit}</div>
+                      <div className="text-right">{item.freeQuantity}</div>
+                      <div className="text-right font-mono">₹{item.purchaseRate.toFixed(2)}</div>
+                      <div className="text-right font-mono text-emerald-400">₹{item.total.toFixed(2)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800 pt-2 grid grid-cols-2 text-slate-300 gap-2">
+                <div className="text-right col-span-2 grid grid-cols-4">
+                  <div className="col-span-3">Base Total:</div><div className="font-mono">₹{viewingPurchase.totalAmount.toFixed(2)}</div>
+                  <div className="col-span-3">GST:</div><div className="font-mono">₹{viewingPurchase.gstAmount.toFixed(2)}</div>
+                  <div className="col-span-3">Discount:</div><div className="font-mono">₹{viewingPurchase.discountAmount.toFixed(2)}</div>
+                  <div className="col-span-3 font-bold">Grand Total:</div><div className="font-mono font-bold text-emerald-400">₹{(viewingPurchase.totalAmount + viewingPurchase.gstAmount - viewingPurchase.discountAmount).toFixed(2)}</div>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowViewPurchase(false)} className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Close</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showEditPurchase && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-md p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">Edit Purchase Invoice</h4>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (onUpdatePurchaseInvoice && editingPurchase.id) {
+                onUpdatePurchaseInvoice(editingPurchase.id, {
+                  invoiceNumber: editingPurchase.invoiceNumber,
+                  totalAmount: parseFloat(editingPurchase.totalAmount) || 0,
+                  gstAmount: parseFloat(editingPurchase.gstAmount) || 0,
+                  discountAmount: parseFloat(editingPurchase.discountAmount) || 0
+                });
+              }
+              setShowEditPurchase(false);
+            }} className="space-y-4">
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Invoice Number</label>
+                <input
+                  type="text"
+                  required
+                  value={editingPurchase.invoiceNumber || ""}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, invoiceNumber: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Total Amount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={editingPurchase.totalAmount || ""}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, totalAmount: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">GST Amount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={editingPurchase.gstAmount || ""}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, gstAmount: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Discount Amount (₹)</label>
+                <input
+                  type="number"
+                  required
+                  value={editingPurchase.discountAmount || ""}
+                  onChange={(e) => setEditingPurchase({ ...editingPurchase, discountAmount: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowEditPurchase(false)} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

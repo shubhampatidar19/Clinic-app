@@ -5,7 +5,7 @@
 
 import React, { useState } from "react";
 import { Patient, VisitHistory, PatientCreditLog, Bill, UserRole } from "../types";
-import { Search, UserPlus, Phone, Calendar, User, DollarSign, History, PlusCircle, CreditCard, ChevronRight, CheckCircle2, Clipboard } from "lucide-react";
+import { Search, UserPlus, Phone, Calendar, User, DollarSign, History, PlusCircle, CreditCard, ChevronRight, CheckCircle2, Clipboard, Edit3 } from "lucide-react";
 
 interface PatientManagementProps {
   patients: Patient[];
@@ -18,6 +18,9 @@ interface PatientManagementProps {
   onAddVisit: (visitData: Omit<VisitHistory, "id" | "createdAt" | "updatedAt" | "isDeleted">) => void;
   onRecordPayment: (patientId: string, amount: number, note: string) => void;
   onTriggerGenerateBill: (patient: Patient) => void;
+  onUpdatePatient?: (id: string, updatedData: Partial<Patient>) => void;
+  onUpdateVisit?: (id: string, updatedData: Partial<VisitHistory>) => void;
+  onUpdateBill?: (id: string, updatedData: Partial<Bill>) => void;
 }
 
 export default function PatientManagement({
@@ -30,7 +33,10 @@ export default function PatientManagement({
   onAddPatient,
   onAddVisit,
   onRecordPayment,
-  onTriggerGenerateBill
+  onTriggerGenerateBill,
+  onUpdatePatient,
+  onUpdateVisit,
+  onUpdateBill
 }: PatientManagementProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activePatientId, setActivePatientId] = useState<string | null>(null);
@@ -45,6 +51,13 @@ export default function PatientManagement({
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentNote, setPaymentNote] = useState("Outstanding due repayment");
+
+  const [showEditPatient, setShowEditPatient] = useState(false);
+  const [editingPatient, setEditingPatient] = useState({});
+
+  const [showEditVisit, setShowEditVisit] = useState(false);
+  const [editingVisit, setEditingVisit] = useState({});
+
 
   // Filtering list
   const activePatients = patients.filter((p) => !p.isDeleted);
@@ -183,6 +196,7 @@ export default function PatientManagement({
               <div>
                 <h3 className="text-xl font-bold text-white flex items-center gap-2">
                   <User className="text-indigo-400 w-5 h-5 shrink-0" /> {selectedPatient.name}
+                  <button onClick={() => { setEditingPatient(selectedPatient); setShowEditPatient(true); }} className="ml-2 text-slate-400 hover:text-indigo-400"><Edit3 className="w-4 h-4" /></button>
                 </h3>
                 <div className="flex items-center gap-4 mt-1.5 text-xs text-slate-400">
                   <span className="flex items-center gap-1 font-mono text-[11px]"><Phone className="w-3.5 h-3.5" /> {selectedPatient.mobile}</span>
@@ -279,6 +293,7 @@ export default function PatientManagement({
                           <Calendar className="w-3 h-3" /> {new Date(visit.visitDate).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
                         </span>
                         <span className="text-[10px] text-slate-400 font-medium">Dr: <strong className="text-slate-200">{visit.doctorName}</strong></span>
+                        <button onClick={() => { setEditingVisit(visit); setShowEditVisit(true); }} className="ml-2 text-slate-400 hover:text-indigo-400"><Edit3 className="w-4 h-4" /></button>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -340,8 +355,8 @@ export default function PatientManagement({
                         </div>
                         {bill.items.map((item, idx) => (
                           <div key={idx} className="grid grid-cols-4 text-[11px] text-slate-300">
-                            <div className="col-span-2">{item.medicineName}</div>
-                            <div className="text-right">{item.quantity} {item.unitType}</div>
+                            <div className="col-span-2">{item.name}</div>
+                            <div className="text-right">{item.quantitySold} {item.soldUnitType}</div>
                             <div className="text-right font-mono">
                               <span className="text-slate-500 text-[10px]">₹{(item.total / item.lowestUnitQuantity).toFixed(2)} /unit</span>
                               <br />₹{item.total.toFixed(2)}
@@ -582,6 +597,93 @@ export default function PatientManagement({
           </div>
         </div>
       )}
+
+      {showEditPatient && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-md p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">Edit Patient Profile</h4>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (onUpdatePatient && editingPatient.id) {
+                onUpdatePatient(editingPatient.id, editingPatient);
+              }
+              setShowEditPatient(false);
+            }} className="space-y-4">
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editingPatient.name || ""}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, name: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Mobile Number</label>
+                <input
+                  type="tel"
+                  required
+                  value={editingPatient.mobile || ""}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, mobile: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white font-mono rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowEditPatient(false)} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showEditVisit && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-lg p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4">Edit Clinical Visit</h4>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (onUpdateVisit && editingVisit.id) {
+                onUpdateVisit(editingVisit.id, editingVisit);
+              }
+              setShowEditVisit(false);
+            }} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Symptoms</label>
+                  <textarea
+                    value={editingVisit.symptoms || ""}
+                    onChange={(e) => setEditingVisit({ ...editingVisit, symptoms: e.target.value })}
+                    className="w-full h-20 p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Diagnosis</label>
+                  <textarea
+                    value={editingVisit.diagnosis || ""}
+                    onChange={(e) => setEditingVisit({ ...editingVisit, diagnosis: e.target.value })}
+                    className="w-full h-20 p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Prescription Details</label>
+                <textarea
+                  value={editingVisit.prescriptionText || ""}
+                  onChange={(e) => setEditingVisit({ ...editingVisit, prescriptionText: e.target.value })}
+                  className="w-full h-24 p-2 bg-slate-800 border border-slate-700 text-white font-mono rounded-lg focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
+                <button type="button" onClick={() => setShowEditVisit(false)} className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Cancel</button>
+                <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-bold">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
