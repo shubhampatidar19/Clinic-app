@@ -4,10 +4,12 @@
  */
 
 import React, { useState } from "react";
-import { Dealer, Medicine, MedicineCategory, PurchaseInvoice, PurchaseItem } from "../types";
-import { Plus, Trash2, ShieldCheck, Sparkles, FileSpreadsheet, Upload, Clipboard, CheckCircle2, RefreshCw, Layers } from "lucide-react";
+import { Dealer, Medicine, PurchaseInvoice, PurchaseItem } from "../types";
+import { Plus, Trash2, ShieldCheck, Sparkles, FileSpreadsheet, Upload, Clipboard, CheckCircle2, RefreshCw, Layers, Edit3 } from "lucide-react";
 
 interface PurchaseModuleProps {
+  medicineGroups?: string[];
+  onUpdateMedicineGroups?: (groups: string[]) => void;
   dealers: Dealer[];
   medicines: Medicine[];
   onAddPurchaseInvoice: (invoiceData: Omit<PurchaseInvoice, "id" | "createdAt" | "updatedAt" | "isDeleted">) => void;
@@ -44,6 +46,7 @@ GRAND TOTAL INVOICE: ₹30,800.00
 `;
 
 export default function PurchaseModule({
+  medicineGroups = ["Tablets", "Capsules", "Syrups", "Injections", "Creams", "Ointments", "Drops", "Surgical", "Consumables", "Ayurvedic", "Veterinary", "Others"],
   dealers,
   medicines,
   onAddPurchaseInvoice,
@@ -72,12 +75,13 @@ export default function PurchaseModule({
     genericName: "",
     brand: "",
     company: "",
-    category: MedicineCategory.TABLETS,
+    category: "Tablets",
     rackNumber: "A-01",
     batchNumber: "",
     expiryDate: "2027-12-31",
     boxToStrips: 10,
     stripToTablets: 10,
+    pack: "10 TAB",
     purchaseUnit: "STRIP" as "BOX" | "STRIP" | "TABLET",
     quantity: 10,
     freeQuantity: 0,
@@ -96,13 +100,24 @@ export default function PurchaseModule({
 
   // === BULK EXCEL STATE ===
   const [excelPreviewRows, setExcelPreviewRows] = useState<any[]>([]);
+  
+  const [editImportType, setEditImportType] = useState<"OCR" | "EXCEL" | null>(null);
+  const [editImportIdx, setEditImportIdx] = useState<number>(-1);
+  const [editImportData, setEditImportData] = useState<any>(null);
+
+  // Search existing medicines
+  const [showItemSearch, setShowItemSearch] = useState(false);
+  const [showEditItemSearch, setShowEditItemSearch] = useState(false);
+
   const [mappedColumns, setMappedColumns] = useState<Record<string, string>>({
     name: "0",
     batch: "1",
     expiry: "2:date",
     qty: "3",
     purchase: "4",
-    selling: "5"
+    selling: "5",
+    pack: "6",
+    free: "7"
   });
 
   // Manual Item Operations
@@ -130,12 +145,13 @@ export default function PurchaseModule({
       genericName: "",
       brand: "",
       company: "",
-      category: MedicineCategory.TABLETS,
+      category: "Tablets",
       rackNumber: "A-01",
       batchNumber: "",
       expiryDate: "2027-12-31",
       boxToStrips: 10,
       stripToTablets: 10,
+      pack: "10 TAB",
       purchaseUnit: "STRIP",
       quantity: 10,
       freeQuantity: 0,
@@ -223,7 +239,7 @@ export default function PurchaseModule({
       genericName: item.genericName,
       brand: item.brand,
       company: item.company,
-      category: (item.category as MedicineCategory) || MedicineCategory.TABLETS,
+      category: (item.category as string) || "Tablets",
       rackNumber: item.rackNumber || "Rack-A",
       batchNumber: item.batchNumber,
       expiryDate: item.expiryDate,
@@ -259,9 +275,9 @@ export default function PurchaseModule({
   // Simulate bulk excel mapping loader
   const handleSimulateExcelUpload = () => {
     setExcelPreviewRows([
-      ["Atorvastatin 10mg", "BAT-STAT8", "2027-06-30", "200", "4.2", "8.5"],
-      ["Vomikind Syrup", "BAT-VOM99", "2026-12-31", "15", "18.0", "35.0"],
-      ["Betadine Ointment", "BAT-BET02", "2027-04-30", "45", "35.0", "65.0"]
+      ["Atorvastatin 10mg", "BAT-STAT8", "2027-06-30", "200", "4.2", "8.5", "10 TAB", "20"],
+      ["Vomikind Syrup", "BAT-VOM99", "2026-12-31", "15", "18.0", "35.0", "30 ML", "0"],
+      ["Betadine Ointment", "BAT-BET02", "2027-04-30", "45", "35.0", "65.0", "15 GM", "5"]
     ]);
   };
 
@@ -274,15 +290,16 @@ export default function PurchaseModule({
       genericName: row[0].split(" ")[0],
       brand: row[0].split(" ")[0],
       company: "Generic",
-      category: MedicineCategory.TABLETS,
+      category: "Tablets",
       rackNumber: "A-Bulk",
       batchNumber: row[1],
       expiryDate: row[2],
       boxToStrips: 10,
       stripToTablets: 10,
+      pack: row[6] || "10 TAB",
       purchaseUnit: "TABLET",
       quantity: parseInt(row[3]) || 0,
-      freeQuantity: 0,
+      freeQuantity: parseInt(row[7]) || 0,
       purchaseRate: parseFloat(row[4]) || 0,
       mrp: parseFloat(row[5]) || 0,
       sellingPrice: parseFloat(row[5]) || 0,
@@ -404,15 +421,59 @@ export default function PurchaseModule({
             <h5 className="text-xs font-extrabold text-white uppercase tracking-wider">Add Invoice Medicine Line</h5>
             
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-              <div className="col-span-2">
-                <label className="block text-slate-400 font-semibold mb-1">Item Name</label>
+              <div className="col-span-2 relative">
+                <label className="block text-slate-400 font-semibold mb-1">Item Name (Search or Add New)</label>
                 <input
                   type="text"
-                  placeholder="e.g. Dolo 650mg"
+                  placeholder="Search existing or enter new item..."
                   value={newItem.medicineName}
-                  onChange={(e) => setNewItem({ ...newItem, medicineName: e.target.value })}
+                  onChange={(e) => {
+                    setNewItem({ ...newItem, medicineName: e.target.value });
+                    setShowItemSearch(true);
+                  }}
+                  onFocus={() => setShowItemSearch(true)}
+                  onBlur={() => setTimeout(() => setShowItemSearch(false), 200)}
                   className="w-full p-2 bg-slate-800 border border-slate-700 text-white placeholder-slate-500 rounded-lg focus:outline-none focus:border-indigo-500 transition-colors"
                 />
+                {showItemSearch && newItem.medicineName && (
+                  <div className="absolute z-10 w-full mt-1 bg-slate-800 border border-slate-600 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                    {medicines.filter(m => m.name.toLowerCase().includes(newItem.medicineName.toLowerCase())).map(m => (
+                      <div
+                        key={m.id}
+                        className="p-2 hover:bg-slate-700 cursor-pointer text-white border-b border-slate-700/50 last:border-0 flex justify-between items-center"
+                        onClick={() => {
+                          setShowItemSearch(false);
+                          setNewItem({
+                            ...newItem,
+                            medicineName: m.name,
+                            genericName: m.genericName,
+                            brand: m.brand,
+                            company: m.company,
+                            category: m.category,
+                            mrp: m.mrp,
+                            sellingPrice: m.sellingPrice,
+                            boxToStrips: m.boxToStrips,
+                            stripToTablets: m.stripToTablets,
+                            gstPercent: m.gstPercent || 12,
+                            purchaseRate: m.purchasePrice
+                          });
+                        }}
+                      >
+                        <div>
+                           <div className="font-bold text-sm text-indigo-300">{m.name}</div>
+                           <div className="text-slate-400 text-[10px]">{m.genericName} | {m.company}</div>
+                        </div>
+                        <div className="text-right">
+                           <div className="text-emerald-400 font-mono text-xs">MRP: ₹{m.mrp}</div>
+                           <div className="text-slate-400 text-[10px]">Stock: {m.currentStock}</div>
+                        </div>
+                      </div>
+                    ))}
+                    {medicines.filter(m => m.name.toLowerCase().includes(newItem.medicineName.toLowerCase())).length === 0 && (
+                      <div className="p-2 text-slate-400 text-center italic text-xs">Press tab to continue with new item.</div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -472,7 +533,17 @@ export default function PurchaseModule({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Purchased Quantity</label>
+                <label className="block text-slate-400 font-semibold mb-1">Pack Size</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 10 TAB"
+                  value={newItem.pack}
+                  onChange={(e) => setNewItem({ ...newItem, pack: e.target.value })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500 font-mono transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Quantity</label>
                 <input
                   type="number"
                   value={newItem.quantity}
@@ -493,7 +564,16 @@ export default function PurchaseModule({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Purchase Rate (per Unit)</label>
+                <label className="block text-slate-400 font-semibold mb-1">Free Qty (Scheme)</label>
+                <input
+                  type="number"
+                  value={newItem.freeQuantity}
+                  onChange={(e) => setNewItem({ ...newItem, freeQuantity: parseInt(e.target.value) || 0 })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500 font-mono transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">Purchase Rate (Rate)</label>
                 <input
                   type="number"
                   step="any"
@@ -526,7 +606,16 @@ export default function PurchaseModule({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Applied GST tax rate (%)</label>
+                <label className="block text-slate-400 font-semibold mb-1">Scheme Disc (Sch%)</label>
+                <input
+                  type="number"
+                  value={newItem.discountPercent}
+                  onChange={(e) => setNewItem({ ...newItem, discountPercent: parseFloat(e.target.value) || 0 })}
+                  className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500 font-mono transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 font-semibold mb-1">GST tax rate (%)</label>
                 <input
                   type="number"
                   value={newItem.gstPercent}
@@ -677,12 +766,25 @@ export default function PurchaseModule({
                       <div key={idx} className="bg-slate-800/40 p-2.5 rounded border border-slate-700 space-y-1 transition-colors hover:bg-slate-800/60">
                         <div className="flex justify-between font-bold text-white">
                           <span>{idx+1}. {item.medicineName}</span>
-                          <span className="text-emerald-400">₹{item.total || (item.quantity * item.purchaseRate)}</span>
+                          <div className="flex gap-3 items-center">
+                            <span className="text-emerald-400">₹{item.total || (item.quantity * item.purchaseRate)}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditImportType("OCR");
+                                setEditImportIdx(idx);
+                                setEditImportData({ ...item });
+                              }}
+                              className="text-slate-400 hover:text-indigo-400"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                         <div className="grid grid-cols-4 gap-1.5 text-[10px] text-slate-400 font-mono">
                           <span>Batch: <strong className="text-slate-300">{item.batchNumber}</strong></span>
                           <span>Exp: <strong className="text-slate-300">{item.expiryDate}</strong></span>
-                          <span>Unit: <strong className="text-slate-300">{item.purchaseUnit}</strong></span>
+                          <span>Pack: <strong className="text-slate-300">{item.pack}</strong></span>
                           <span>Qty: <strong className="text-slate-300">{item.quantity} + {item.freeQuantity || 0} free</strong></span>
                           <span>Cost: <strong className="text-slate-300">₹{item.purchaseRate}</strong></span>
                           <span>MRP: <strong className="text-slate-300">₹{item.mrp}</strong></span>
@@ -763,6 +865,7 @@ export default function PurchaseModule({
                       <th className="text-right">Qty</th>
                       <th className="text-right">Cost Rate</th>
                       <th className="text-right p-2">Retail Selling</th>
+                      <th className="text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
@@ -774,6 +877,26 @@ export default function PurchaseModule({
                         <td className="text-right font-bold text-slate-200">{row[3]}</td>
                         <td className="text-right text-slate-300">₹{row[4]}</td>
                         <td className="text-right p-2 font-bold text-emerald-400">₹{row[5]}</td>
+                        <td className="text-center p-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditImportType("EXCEL");
+                              setEditImportIdx(idx);
+                              setEditImportData({
+                                medicineName: row[0],
+                                batchNumber: row[1],
+                                expiryDate: row[2],
+                                quantity: parseInt(row[3]) || 0,
+                                purchaseRate: parseFloat(row[4]) || 0,
+                                sellingPrice: parseFloat(row[5]) || 0
+                              });
+                            }}
+                            className="text-slate-400 hover:text-indigo-400"
+                          >
+                            <Edit3 className="w-4 h-4 mx-auto" />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -801,6 +924,152 @@ export default function PurchaseModule({
         </div>
       )}
 
+
+
+      {editImportType && editImportData && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-[60] text-xs overflow-y-auto">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-2xl p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-lg font-bold text-white mb-6">Verify & Edit Imported Medicine</h4>
+            
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              if (editImportType === "OCR") {
+                const newItems = [...parsedDataPreview.items];
+                newItems[editImportIdx] = editImportData;
+                setParsedDataPreview({ ...parsedDataPreview, items: newItems });
+              } else if (editImportType === "EXCEL") {
+                const newRows = [...excelPreviewRows];
+                newRows[editImportIdx] = [
+                  editImportData.medicineName,
+                  editImportData.batchNumber,
+                  editImportData.expiryDate,
+                  editImportData.quantity.toString(),
+                  editImportData.purchaseRate.toString(),
+                  editImportData.sellingPrice.toString(),
+                  editImportData.pack,
+                  editImportData.freeQuantity.toString()
+                ];
+                setExcelPreviewRows(newRows);
+              }
+              setEditImportType(null);
+            }} className="space-y-4">
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div className="relative">
+                  <label className="block text-slate-400 font-semibold mb-1">Medicine Name</label>
+                  <input
+                    type="text" required
+                    value={editImportData.medicineName || ""}
+                    onChange={(e) => {
+                      setEditImportData({ ...editImportData, medicineName: e.target.value });
+                      setShowEditItemSearch(true);
+                    }}
+                    onFocus={() => setShowEditItemSearch(true)}
+                    onBlur={() => setTimeout(() => setShowEditItemSearch(false), 200)}
+                    className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                  {showEditItemSearch && editImportData.medicineName && (
+                    <div className="absolute z-10 w-full mt-1 bg-slate-800 border border-slate-600 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                      {medicines.filter(m => m.name.toLowerCase().includes(editImportData.medicineName.toLowerCase())).map(m => (
+                        <div
+                          key={m.id}
+                          className="p-2 hover:bg-slate-700 cursor-pointer text-white border-b border-slate-700/50 last:border-0 flex justify-between items-center"
+                          onClick={() => {
+                            setShowEditItemSearch(false);
+                            setEditImportData({
+                              ...editImportData,
+                              medicineName: m.name,
+                              genericName: m.genericName,
+                              brand: m.brand,
+                              company: m.company,
+                              category: m.category,
+                              mrp: m.mrp,
+                              sellingPrice: m.sellingPrice,
+                              boxToStrips: m.boxToStrips,
+                              stripToTablets: m.stripToTablets,
+                              gstPercent: m.gstPercent || 12,
+                              purchaseRate: m.purchasePrice
+                            });
+                          }}
+                        >
+                          <div>
+                             <div className="font-bold text-sm text-indigo-300">{m.name}</div>
+                             <div className="text-slate-400 text-[10px]">{m.genericName} | {m.company}</div>
+                          </div>
+                          <div className="text-right">
+                             <div className="text-emerald-400 font-mono text-xs">MRP: ₹{m.mrp}</div>
+                             <div className="text-slate-400 text-[10px]">Stock: {m.currentStock}</div>
+                          </div>
+                        </div>
+                      ))}
+                      {medicines.filter(m => m.name.toLowerCase().includes(editImportData.medicineName.toLowerCase())).length === 0 && (
+                        <div className="p-2 text-slate-400 text-center italic text-xs">Press tab to continue with new item.</div>
+                      )}
+                    </div>
+                  )}
+                  <p className="mt-1 text-[10px] text-slate-400">Search existing to auto-fill details, or type a new name.</p>
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Batch Number</label>
+                  <input
+                    type="text" required
+                    value={editImportData.batchNumber || ""}
+                    onChange={(e) => setEditImportData({ ...editImportData, batchNumber: e.target.value })}
+                    className="w-full p-2 bg-slate-800 border border-slate-700 text-white font-mono rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 border-t border-slate-800 pt-4">
+                 <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Quantity</label>
+                  <input
+                    type="number" required
+                    value={editImportData.quantity || ""}
+                    onChange={(e) => setEditImportData({ ...editImportData, quantity: parseInt(e.target.value) || 0 })}
+                    className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Purchase Rate (₹)</label>
+                  <input
+                    type="number" step="any" required
+                    value={editImportData.purchaseRate || ""}
+                    onChange={(e) => setEditImportData({ ...editImportData, purchaseRate: parseFloat(e.target.value) || 0 })}
+                    className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">Selling Price (₹)</label>
+                  <input
+                    type="number" step="any" required
+                    value={editImportData.sellingPrice || ""}
+                    onChange={(e) => setEditImportData({ ...editImportData, sellingPrice: parseFloat(e.target.value) || 0 })}
+                    className="w-full p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-6 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditImportType(null)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl font-bold transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold shadow-[0_0_15px_rgba(79,70,229,0.3)] transition-colors flex items-center gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Save Verified Item
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showViewPurchase && viewingPurchase && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">

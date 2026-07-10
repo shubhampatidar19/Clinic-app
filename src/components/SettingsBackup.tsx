@@ -7,11 +7,17 @@ import React, { useState } from "react";
 import { Shield, Cloud, Download, Upload, Clock, BellRing, Check, Save } from "lucide-react";
 
 interface SettingsBackupProps {
+  medicineGroups?: string[];
+  onUpdateMedicineGroups?: (groups: string[]) => void;
+  clinicSettings?: { name: string, phone: string };
+  onUpdateClinicSettings?: (settings: { name: string, phone: string }) => void;
   onRestoreBackup: (jsonContent: string) => void;
   getBackupPayload: () => string;
 }
 
 export default function SettingsBackup({
+  clinicSettings,
+  onUpdateClinicSettings,
   onRestoreBackup,
   getBackupPayload
 }: SettingsBackupProps) {

@@ -24,18 +24,15 @@ try {
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: "10mb" }));
-
-// Central Data Store File Path
-const DATA_STORE_PATH = path.join(process.cwd(), "central_data_store.json");
-
+app.use(express.json({ limit: '10mb' }));
 // Default Database Template
+import { getDatabaseProvider } from "./src/server/db";
+
 const DEFAULT_STORE = {
   patients: [],
   visit_history: [],
   patient_credit_logs: [],
   medicines: [
-    // Pre-populate some popular medicines for immediate usability
     {
       id: "med-1",
       name: "Paracetamol 650mg",
@@ -89,7 +86,7 @@ const DEFAULT_STORE = {
       purchasePrice: 45.0,
       mrp: 75.0,
       sellingPrice: 70.0,
-      currentStock: 3, // Low stock on startup for alerts
+      currentStock: 3,
       minimumStock: 10,
       rackNumber: "Fridge-2",
       category: "Syrups",
@@ -98,118 +95,32 @@ const DEFAULT_STORE = {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       isDeleted: false
-    },
-    {
-      id: "med-4",
-      name: "Insulin Glargine 100 IU",
-      genericName: "Insulin",
-      brand: "Lantus Solostar",
-      company: "Sanofi",
-      batchNumber: "LAN011",
-      expiryDate: "2026-08-31",
-      purchasePrice: 650.0,
-      mrp: 850.0,
-      sellingPrice: 820.0,
-      currentStock: 15,
-      minimumStock: 5,
-      rackNumber: "Fridge-1",
-      category: "Injections",
-      boxToStrips: 1,
-      stripToTablets: 5,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      isDeleted: false
     }
   ],
   bills: [],
-  dealers: [
-    {
-      id: "dealer-1",
-      name: "Aman Pharma Distributors",
-      contact: "+91 98765 43210",
-      address: "12, Ring Road Commercial Area, Indore",
-      totalPurchase: 15000,
-      paidAmount: 12000,
-      remainingBalance: 3000,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      isDeleted: false
-    }
-  ],
+  dealers: [],
   dealer_payments: [],
   purchases: [],
-  audit_logs: [
-    {
-      id: "log-initial",
-      timestamp: new Date().toISOString(),
-      user: "System",
-      device: "Server Node",
-      action: "INIT",
-      details: "Central Database initialized on server startup"
-    }
-  ],
+  audit_logs: [],
   devices: []
 };
 
-// Lazy Database Helper Functions
-function readDatabase() {
-  try {
-    if (!fs.existsSync(DATA_STORE_PATH)) {
-      fs.writeFileSync(DATA_STORE_PATH, JSON.stringify(DEFAULT_STORE, null, 2), "utf-8");
-      return DEFAULT_STORE;
-    }
-    const data = fs.readFileSync(DATA_STORE_PATH, "utf-8");
-    return JSON.parse(data);
-  } catch (err) {
-    console.error("Database reading error, using in-memory fallback:", err);
-    return DEFAULT_STORE;
-  }
-}
-
-function writeDatabase(data: any) {
-  try {
-    fs.writeFileSync(DATA_STORE_PATH, JSON.stringify(data, null, 2), "utf-8");
-  } catch (err) {
-    console.error("Database writing error:", err);
-  }
-}
-
-// Initialize database
-readDatabase();
-
-// Initialize Google GenAI
-const ai = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    })
-  : null;
-
-// ================= API ENDPOINTS =================
-
-// 1. Health & Server Status
+const dbProvider = getDatabaseProvider(DEFAULT_STORE);
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", time: new Date().toISOString(), database: "persistent-file-sync" });
 });
 
 // 2. Active Sync Engine Endpoint (POST /api/sync)
-app.post("/api/sync", (req, res) => {
+app.post("/api/sync", async (req, res) => {
   const { deviceId, deviceName, userEmail, userRole, lastSyncTimestamp, pendingQueue } = req.body;
   
   if (!deviceId) {
     return res.status(400).json({ error: "deviceId is required for synchronization" });
   }
 
-  const db = readDatabase();
   const serverTimestamp = Date.now();
   const serverTimeISO = new Date(serverTimestamp).toISOString();
-
-  // Track / Register Active Device Connection
-  const existingDeviceIndex = db.devices.findIndex((d: any) => d.deviceId === deviceId);
+  
   const deviceMeta = {
     deviceId,
     deviceName: deviceName || "Unknown Phone",
@@ -220,123 +131,50 @@ app.post("/api/sync", (req, res) => {
     loginTime: serverTimeISO
   };
 
-  if (existingDeviceIndex >= 0) {
-    db.devices[existingDeviceIndex] = {
-      ...db.devices[existingDeviceIndex],
-      ...deviceMeta
-    };
-  } else {
-    db.devices.push(deviceMeta);
-  }
-
-  const syncedIds: string[] = [];
-
-  // Process uploaded queue items
-  if (Array.isArray(pendingQueue) && pendingQueue.length > 0) {
-    pendingQueue.forEach((item: any) => {
-      const { id, tableName, action, recordId, data, clientTimestamp } = item;
-      
-      if (!tableName || !db[tableName]) return;
-
-      const recordsList = db[tableName];
-      const recordIndex = recordsList.findIndex((r: any) => r.id === recordId);
-
-      // Simple Last-Write-Wins and Conflict Resolution with record merging
-      if (action === "INSERT") {
-        if (recordIndex === -1) {
-          recordsList.push({ ...data, updatedAt: serverTimeISO });
-        } else {
-          // Record already exists; merge fields keeping client's new ones if fresher
-          recordsList[recordIndex] = {
-            ...recordsList[recordIndex],
-            ...data,
-            updatedAt: serverTimeISO
-          };
-        }
-      } else if (action === "UPDATE") {
-        if (recordIndex >= 0) {
-          const currentRecord = recordsList[recordIndex];
-          // Simple check: client timestamp is greater or record is newer
-          recordsList[recordIndex] = {
-            ...currentRecord,
-            ...data,
-            updatedAt: serverTimeISO
-          };
-        } else {
-          // If update received but not present, insert it
-          recordsList.push({ ...data, updatedAt: serverTimeISO });
-        }
-      } else if (action === "DELETE") {
-        if (recordIndex >= 0) {
-          recordsList[recordIndex].isDeleted = true;
-          recordsList[recordIndex].updatedAt = serverTimeISO;
-        } else {
-          recordsList.push({ id: recordId, isDeleted: true, updatedAt: serverTimeISO });
-        }
-      }
-
-      // Record audit logs
-      db.audit_logs.push({
-        id: `aud-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        timestamp: serverTimeISO,
-        user: userEmail || "Anonymous",
-        device: deviceName || "Android Device",
-        action: `${action}_${tableName.toUpperCase()}`,
-        details: `Synced record ${recordId} from device.`
-      });
-
-      syncedIds.push(id);
-    });
-
-    writeDatabase(db);
-  }
-
-  // Retrieve incremental changes since lastSyncTimestamp for client download
-  // Map our lists and filter elements updated after lastSyncTimestamp
   const clientLastSyncDate = new Date(lastSyncTimestamp || 0);
 
-  const filterUpdates = (list: any[]) => {
-    return list.filter((r: any) => {
-      const recordDate = new Date(r.updatedAt || r.createdAt || 0);
-      return recordDate > clientLastSyncDate;
+  try {
+    const { syncedIds, pulledRecords } = await dbProvider.sync(deviceMeta, pendingQueue, clientLastSyncDate, serverTimeISO);
+    
+    res.json({
+      success: true,
+      serverTimestamp,
+      syncedIds,
+      pulledRecords
     });
-  };
-
-  res.json({
-    success: true,
-    serverTimestamp,
-    syncedIds,
-    pulledRecords: {
-      patients: filterUpdates(db.patients),
-      visitHistory: filterUpdates(db.visit_history),
-      patientCreditLogs: filterUpdates(db.patient_credit_logs || []),
-      medicines: filterUpdates(db.medicines),
-      bills: filterUpdates(db.bills),
-      dealers: filterUpdates(db.dealers),
-      dealerPayments: filterUpdates(db.dealer_payments || []),
-      purchases: filterUpdates(db.purchases),
-      auditLogs: db.audit_logs.slice(-100) // return last 100 audit logs
-    }
-  });
+  } catch (error: any) {
+    console.error("Sync error:", error);
+    res.status(500).json({ error: "Internal Server Error during sync", details: error.message });
+  }
 });
 
 // 3. Owner Analytics Dashboard API
-app.get("/api/dashboard/summary", (req, res) => {
-  const db = readDatabase();
-  res.json({
-    devices: db.devices || [],
-    logs: db.audit_logs.slice(-50)
-  });
+app.get("/api/dashboard/summary", async (req, res) => {
+  try {
+    const summary = await dbProvider.getDashboardSummary();
+    res.json(summary);
+  } catch (error: any) {
+    console.error("Dashboard error:", error);
+    res.status(500).json({ error: "Internal Server Error" });
+  }
 });
 
 // 4. Force Reset Server database (Convenient for demo testing)
-app.post("/api/reset", (req, res) => {
-  writeDatabase(DEFAULT_STORE);
-  res.json({ success: true, message: "Database reset to defaults" });
+app.post("/api/reset", async (req, res) => {
+  try {
+    await dbProvider.resetDatabase();
+    res.json({ success: true, message: "Database reset to defaults" });
+  } catch (error: any) {
+    console.error("Reset error:", error);
+    res.status(500).json({ error: "Cannot reset database in current configuration", details: error.message });
+  }
 });
 
 // 5. Intelligent Invoice OCR Parser (POST /api/ocr-invoice)
 // Uses Gemini API to extract structured fields from raw invoice text or simulated file payload
+// Setup Google Gemini AI Client
+const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
+
 app.post("/api/ocr-invoice", async (req, res) => {
   const { invoiceText, fileName } = req.body;
 
@@ -453,6 +291,7 @@ app.post("/api/ocr-invoice", async (req, res) => {
             "expiryDate": "Expiry date in YYYY-MM-DD format (infer year/month if abbreviated)",
             "boxToStrips": 10 (Multiplier: standard box holds 10 strips, default to 10),
             "stripToTablets": 10 (Multiplier: strip holds 10 tablets, default to 10),
+            "pack": "10 TAB" (Pack string like 10 GM, 200 ML, 10 TAB, etc),
             "purchaseUnit": "BOX" (One of: BOX, STRIP, TABLET),
             "quantity": 10 (purchased quantity),
             "freeQuantity": 1 (bonus items/free schemes given),

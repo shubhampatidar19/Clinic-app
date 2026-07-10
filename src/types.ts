@@ -11,20 +11,7 @@ export enum UserRole {
   PHARMACIST = "Pharmacist"
 }
 
-export enum MedicineCategory {
-  TABLETS = "Tablets",
-  CAPSULES = "Capsules",
-  SYRUPS = "Syrups",
-  INJECTIONS = "Injections",
-  CREAMS = "Creams",
-  OINTMENTS = "Ointments",
-  DROPS = "Drops",
-  SURGICAL = "Surgical",
-  CONSUMABLES = "Consumables",
-  AYURVEDIC = "Ayurvedic",
-  VETERINARY = "Veterinary",
-  OTHERS = "Others"
-}
+export type MedicineCategory = string;
 
 export interface Patient {
   id: string; // UUID
@@ -76,6 +63,7 @@ export interface Medicine {
   purchasePrice: number; // For lowest unit (e.g. 1 tablet)
   mrp: number; // For lowest unit
   sellingPrice: number; // For lowest unit
+  gstPercent?: number;
   currentStock: number; // in lowest units (tablets)
   minimumStock: number; // in lowest units
   rackNumber: string;
@@ -101,6 +89,8 @@ export interface BillItem {
   pricePerUnit: number; // corresponding to soldUnitType
   mrpPerUnit: number;
   discountPercent: number;
+  gstPercent?: number;
+  gstAmount?: number;
   total: number;
 }
 
@@ -160,7 +150,7 @@ export interface PurchaseItem {
   expiryDate: string;
   boxToStrips: number;
   stripToTablets: number;
-  
+  pack: string;
   purchaseUnit: "BOX" | "STRIP" | "TABLET";
   quantity: number; // number of purchaseUnits
   freeQuantity: number; // scheme bonus quantity in purchaseUnits

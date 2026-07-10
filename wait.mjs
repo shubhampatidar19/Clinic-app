@@ -1,1 +1,1 @@
-setTimeout(() => console.log('Wait done'), 2000);
+setTimeout(() => console.log('Wait done'), 1000);

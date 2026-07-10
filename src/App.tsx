@@ -88,10 +88,11 @@ const DEFAULT_MEDICINES: Medicine[] = [
     purchasePrice: 1.2,
     mrp: 2.2,
     sellingPrice: 1.8,
+    gstPercent: 12,
     currentStock: 250,
     minimumStock: 40,
     rackNumber: "Shelf A-01",
-    category: MedicineCategory.TABLETS,
+    category: "Tablets",
     boxToStrips: 10,
     stripToTablets: 15,
     createdAt: new Date().toISOString(),
@@ -109,10 +110,11 @@ const DEFAULT_MEDICINES: Medicine[] = [
     purchasePrice: 4.5,
     mrp: 8.0,
     sellingPrice: 7.2,
+    gstPercent: 12,
     currentStock: 15,
     minimumStock: 50,
     rackNumber: "Shelf B-03",
-    category: MedicineCategory.CAPSULES,
+    category: "Capsules",
     boxToStrips: 10,
     stripToTablets: 10,
     createdAt: new Date().toISOString(),
@@ -130,10 +132,11 @@ const DEFAULT_MEDICINES: Medicine[] = [
     purchasePrice: 45.0,
     mrp: 85.0,
     sellingPrice: 78.0,
+    gstPercent: 12,
     currentStock: 60,
     minimumStock: 10,
     rackNumber: "Fridge Row 2",
-    category: MedicineCategory.SYRUPS,
+    category: "Syrups",
     boxToStrips: 1,
     stripToTablets: 1,
     createdAt: new Date().toISOString(),
@@ -151,10 +154,11 @@ const DEFAULT_MEDICINES: Medicine[] = [
     purchasePrice: 0.8,
     mrp: 1.8,
     sellingPrice: 1.5,
+    gstPercent: 12,
     currentStock: 120,
     minimumStock: 20,
     rackNumber: "Shelf C-11",
-    category: MedicineCategory.TABLETS,
+    category: "Tablets",
     boxToStrips: 10,
     stripToTablets: 10,
     createdAt: new Date().toISOString(),
@@ -268,12 +272,13 @@ const DEFAULT_PURCHASES: PurchaseInvoice[] = [
         genericName: "Paracetamol 650mg",
         brand: "Dolo 650",
         company: "Micro Labs Ltd",
-        category: MedicineCategory.TABLETS,
+        category: "Tablets",
         rackNumber: "Shelf A-01",
         batchNumber: "B-PAR882",
         expiryDate: "2027-08-31",
         boxToStrips: 10,
         stripToTablets: 15,
+        pack: "15 TAB",
         purchaseUnit: "BOX",
         quantity: 1,
         freeQuantity: 0,
@@ -308,14 +313,19 @@ export default function App() {
 
   // === LOCAL DATABASE STATE ===
   const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [medicineGroups, setMedicineGroups] = useState<string[]>([
+    "Tablets", "Capsules", "Syrups", "Injections", "Creams", "Ointments", "Drops", "Surgical", "Consumables", "Ayurvedic", "Veterinary", "Others"
+  ]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [visitHistory, setVisitHistory] = useState<VisitHistory[]>([]);
   const [creditLogs, setCreditLogs] = useState<PatientCreditLog[]>([]);
   const [bills, setBills] = useState<Bill[]>([]);
+  const [clinicSettings, setClinicSettings] = useState({ name: "Aman Medicals & Clinic", phone: "9876543210", address: "12, Ring Road Commercial Complex, Indore (M.P)" });
   const [purchases, setPurchases] = useState<PurchaseInvoice[]>([]);
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [dealerPayments, setDealerPayments] = useState<DealerPayment[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // === OFFLINE CHANGELOG QUEUES ===
   const [pendingQueue, setPendingQueue] = useState<{
@@ -802,6 +812,7 @@ export default function App() {
                 purchasePrice: item.purchaseRate / calculatedMultiplier,
                 mrp: item.mrp / calculatedMultiplier,
                 sellingPrice: item.sellingPrice / calculatedMultiplier,
+                gstPercent: item.gstPercent || 0,
                 updatedAt: new Date().toISOString()
               };
             }
@@ -820,6 +831,7 @@ export default function App() {
           purchasePrice: item.purchaseRate / calculatedMultiplier,
           mrp: item.mrp / calculatedMultiplier,
           sellingPrice: item.sellingPrice / calculatedMultiplier,
+          gstPercent: item.gstPercent || 0,
           currentStock: totalQuantityAdded,
           minimumStock: 15,
           rackNumber: item.rackNumber || "Shelf A-01",
@@ -939,8 +951,9 @@ export default function App() {
       alert("Device is offline! Please enable internet simulation to sync.");
       return;
     }
-
+    setIsSyncing(true);
     try {
+      await new Promise(resolve => setTimeout(resolve, 2000));
       const response = await fetch("/api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -985,6 +998,8 @@ export default function App() {
       }
     } catch (err: any) {
       alert(`Network connection timed out: ${err.message}`);
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -1007,7 +1022,7 @@ export default function App() {
             <Activity className="w-5 h-5 text-white animate-pulse" />
           </div>
           <div>
-            <h1 className="text-sm font-black tracking-tight uppercase">Aman Medicals & Clinic ERP</h1>
+            <h1 className="text-sm font-black tracking-tight uppercase">{clinicSettings.name} ERP</h1>
             <p className="text-[10px] text-slate-400 font-medium font-mono">Offline-First Cloud Sync Network</p>
           </div>
         </div>
@@ -1203,6 +1218,7 @@ export default function App() {
 
           {activeTab === "BILLING" && (isPharma || isEmp || isOwner) && (
             <BillingSystem
+              medicineGroups={medicineGroups}
               medicines={medicines}
               patients={patients}
               bills={bills}
@@ -1217,6 +1233,8 @@ export default function App() {
 
           {activeTab === "INVENTORY" && (isPharma || isOwner) && (
             <InventoryPharmacy
+              medicineGroups={medicineGroups}
+              onUpdateMedicineGroups={setMedicineGroups}
               medicines={medicines}
               onAddMedicine={handleAddMedicine}
               onUpdateMedicine={handleUpdateMedicine}
@@ -1227,6 +1245,7 @@ export default function App() {
 
           {activeTab === "PURCHASES" && (isPharma || isOwner) && (
             <PurchaseModule
+              medicineGroups={medicineGroups}
               dealers={dealers}
               medicines={medicines}
               onAddPurchaseInvoice={handleAddPurchaseInvoice}
@@ -1245,16 +1264,20 @@ export default function App() {
 
           {activeTab === "REPORTS" && isOwner && (
             <ReportsModule
+              medicineGroups={medicineGroups}
               bills={bills}
               medicines={medicines}
               purchases={purchases}
               onUpdateBill={handleUpdateBill}
               onUpdatePurchaseInvoice={handleUpdatePurchaseInvoice}
+              onUpdateMedicine={handleUpdateMedicine}
             />
           )}
 
           {activeTab === "SETTINGS" && isOwner && (
-            <SettingsBackup
+                      <SettingsBackup
+              clinicSettings={clinicSettings}
+              onUpdateClinicSettings={setClinicSettings}
               onRestoreBackup={handleRestoreDatabase}
               getBackupPayload={getBackupPayload}
             />
@@ -1266,6 +1289,7 @@ export default function App() {
           <DeviceSimulator
             activeDeviceId={activeDeviceId}
             isOnline={isOnline}
+            isSyncing={isSyncing}
             pendingQueueCount={
               pendingQueue.medicines.length +
               pendingQueue.patients.length +

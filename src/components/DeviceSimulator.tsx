@@ -22,6 +22,7 @@ export const SIMULATED_DEVICES: DeviceConfig[] = [
 ];
 
 interface DeviceSimulatorProps {
+  isSyncing?: boolean;
   activeDeviceId: string;
   isOnline: boolean;
   pendingQueueCount: number;
@@ -42,7 +43,8 @@ export default function DeviceSimulator({
   onToggleConnection,
   onForceSync,
   syncStatusLogs,
-  onlineDevicesFromServer
+  onlineDevicesFromServer,
+  isSyncing = false
 }: DeviceSimulatorProps) {
   const currentDevice = SIMULATED_DEVICES.find((d) => d.id === activeDeviceId) || SIMULATED_DEVICES[0];
 
@@ -120,6 +122,32 @@ export default function DeviceSimulator({
           </div>
         </div>
 
+        
+        {/* Sync Progress Indicator */}
+        {isSyncing && (
+          <div className="bg-slate-950/40 p-4 rounded-xl border border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.2)]">
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-xs font-bold text-indigo-400 flex items-center gap-2">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                Synchronizing with Central Server...
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono">In Progress</span>
+            </div>
+            <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden">
+              <div className="bg-indigo-500 h-full rounded-full animate-[sync-progress_2s_ease-in-out_infinite]" style={{ width: '100%', transformOrigin: 'left', animation: 'indeterminate-progress 1.5s infinite linear' }}></div>
+            </div>
+            <style>
+              {`
+                @keyframes indeterminate-progress {
+                  0% { transform: translateX(-100%); }
+                  100% { transform: translateX(100%); }
+                }
+              `}
+            </style>
+          </div>
+        )}
+
+
         {/* Local Sync Queue Card */}
         <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-800/60">
           <div className="flex items-center justify-between mb-3 text-white">
@@ -154,11 +182,11 @@ export default function DeviceSimulator({
             {/* Sync Now Button */}
             <button
               onClick={onForceSync}
-              disabled={!isOnline || pendingQueueCount === 0}
+              disabled={!isOnline || pendingQueueCount === 0 || isSyncing}
               className="w-full mt-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-lg text-xs font-bold transition shadow-md focus:outline-none"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${pendingQueueCount > 0 && isOnline ? "animate-spin" : ""}`} />
-              <span>Synchronize SQLite to Server DB</span>
+              <span>{isSyncing ? "Syncing..." : "Synchronize SQLite to Server DB"}</span>
             </button>
           </div>
         </div>

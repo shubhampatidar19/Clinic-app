@@ -4,10 +4,13 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { Bill, Medicine, Patient, MedicineCategory } from "../types";
+import { Bill, Medicine, Patient} from "../types";
 import { ShoppingCart, Plus, Minus, Trash2, Printer, Share2, Search, User, AlertCircle, Sparkles, Check, CheckCircle2, ChevronRight } from "lucide-react";
 
 interface BillingSystemProps {
+  medicineGroups?: string[];
+  onUpdateMedicineGroups?: (groups: string[]) => void;
+  clinicSettings?: { name: string, phone: string, address?: string };
   medicines: Medicine[];
   patients: Patient[];
   bills: Bill[];
@@ -20,6 +23,8 @@ interface BillingSystemProps {
 }
 
 export default function BillingSystem({
+  medicineGroups = ["Tablets", "Capsules", "Syrups", "Injections", "Creams", "Ointments", "Drops", "Surgical", "Consumables", "Ayurvedic", "Veterinary", "Others"],
+  clinicSettings = { name: "Aman Medical Store & Clinic", phone: "9876543210", address: "12, Ring Road Commercial Complex, Indore (M.P)" },
   medicines,
   patients,
   bills,
@@ -47,8 +52,7 @@ export default function BillingSystem({
   // Transaction State
   const [paymentMode, setPaymentMode] = useState<"CASH" | "CREDIT">("CASH");
   const [discountAmount, setDiscountAmount] = useState("0");
-  const [taxPercent, setTaxPercent] = useState("12"); // 12% IGST default on medicals
-  const [paidAmount, setPaidAmount] = useState("");
+    const [paidAmount, setPaidAmount] = useState("");
 
   // Search State
   const [medSearchQuery, setMedSearchQuery] = useState("");
@@ -65,8 +69,9 @@ export default function BillingSystem({
     purchasePrice: 10,
     mrp: 18,
     sellingPrice: 15,
+    gstPercent: 0,
     rackNumber: "POS-Shelf",
-    category: MedicineCategory.TABLETS,
+    category: "Tablets",
     boxToStrips: 10,
     stripToTablets: 10,
     initialStock: 100,
@@ -74,7 +79,22 @@ export default function BillingSystem({
   });
 
   // Print Invoice Modal State
+  
+const GREETINGS = [
+  "Dear {name}, your medical bill No: {billNo} amounting to Rs. {amount} is generated. Wish you good health!",
+  "Hello {name}, thank you for visiting {clinic}. Your bill No: {billNo} for Rs. {amount} is ready.",
+  "Hi {name}, we hope you feel better soon! Your bill {billNo} for Rs. {amount} has been processed at {clinic}.",
+  "Dear {name}, attached is the summary for bill {billNo} (Rs. {amount}). Thank you for trusting {clinic}.",
+  "Greetings {name}! Your medicine purchase of Rs. {amount} is confirmed (Bill: {billNo}). Take care!",
+  "Hello {name}. Your invoice {billNo} for Rs. {amount} has been recorded at {clinic}. Wishing you a speedy recovery.",
+  "Dear {name}, your total bill amount is Rs. {amount} (Invoice {billNo}). Thank you for choosing {clinic}.",
+  "Hi {name}! Your medicine bill {billNo} of Rs. {amount} is successfully generated. Have a healthy day ahead!",
+  "Hello {name}, please find your bill details for Rs. {amount} (Bill: {billNo}). Thank you for visiting {clinic}.",
+  "Dear {name}, this is a confirmation for your bill {billNo} of Rs. {amount}. Get well soon!"
+];
+
   const [invoiceToPrint, setInvoiceToPrint] = useState<Bill | null>(null);
+  const [selectedGreeting, setSelectedGreeting] = useState(0);
 
   // Handle patient redirect from clinical profile
   useEffect(() => {
@@ -170,17 +190,25 @@ export default function BillingSystem({
     setCart(updated);
   };
 
-  // Cart math
+// Cart math
+  let rawTotalGst = 0;
   const cartSubtotal = cart.reduce((acc, item) => {
     const price = getPriceForUnitType(item.medicine, item.soldUnitType);
     const itemSubtotal = price * item.quantity;
-    const discountAmount = itemSubtotal * (item.discountPercent / 100);
-    return acc + (itemSubtotal - discountAmount);
+    const itemDiscount = itemSubtotal * (item.discountPercent / 100);
+    const finalItemPrice = itemSubtotal - itemDiscount; // inclusive of GST
+
+    const gstP = item.medicine.gstPercent || 0;
+    const taxableValue = finalItemPrice / (1 + (gstP / 100));
+    rawTotalGst += (finalItemPrice - taxableValue);
+
+    return acc + finalItemPrice;
   }, 0);
 
   const flatDiscount = parseFloat(discountAmount) || 0;
-  const computedTax = (cartSubtotal - flatDiscount) * (parseFloat(taxPercent) / 100 || 0);
-  const cartTotal = Math.max(0, cartSubtotal - flatDiscount + computedTax);
+  const effectiveRatio = cartSubtotal > 0 ? Math.max(0, (cartSubtotal - flatDiscount) / cartSubtotal) : 1;
+  const computedTax = rawTotalGst * effectiveRatio; // This is now extracted GST, not added
+  const cartTotal = Math.max(0, cartSubtotal - flatDiscount);
 
   // Auto-fill paid amount
   useEffect(() => {
@@ -218,7 +246,12 @@ export default function BillingSystem({
       const lowestUnitQty = getLowestUnitsQuantity(item.medicine, item.soldUnitType, item.quantity);
       const price = getPriceForUnitType(item.medicine, item.soldUnitType);
       const mrp = getMRPForUnitType(item.medicine, item.soldUnitType);
-      const discountAmount = (price * item.quantity) * (item.discountPercent / 100);
+      const itemSubtotal = price * item.quantity;
+      const discountAmount = itemSubtotal * (item.discountPercent / 100);
+      const finalPrice = itemSubtotal - discountAmount;
+      const gstP = item.medicine.gstPercent || 0;
+      const taxVal = finalPrice / (1 + (gstP / 100));
+      const gstA = finalPrice - taxVal;
 
       return {
         medicineId: item.medicine.id,
@@ -231,7 +264,9 @@ export default function BillingSystem({
         pricePerUnit: price,
         mrpPerUnit: mrp,
         discountPercent: item.discountPercent,
-        total: (price * item.quantity) - discountAmount
+        gstPercent: gstP,
+        gstAmount: gstA * effectiveRatio,
+        total: finalPrice
       };
     });
 
@@ -476,7 +511,7 @@ export default function BillingSystem({
                   <div className="space-y-0.5 max-w-[65%]">
                     <span className="font-bold text-white block truncate">{item.medicine.name}</span>
                     <span className="text-[10px] text-indigo-400 block uppercase font-bold tracking-wide">
-                      {item.soldUnitType} PACKING (Rate: ₹{price.toFixed(2)})
+                      {item.soldUnitType} PACKING (Rate: ₹{price.toFixed(2)} | GST: {item.medicine.gstPercent || 0}% - ₹{((finalTotal) - (finalTotal / (1 + ((item.medicine.gstPercent || 0) / 100)))).toFixed(2)})
                     </span>
                   </div>
 
@@ -525,14 +560,8 @@ export default function BillingSystem({
               />
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-slate-400">IGST Tax (%):</span>
-              <input
-                type="number"
-                placeholder="12%"
-                value={taxPercent || ""}
-                onChange={(e) => setTaxPercent(e.target.value)}
-                className="w-12 px-1.5 py-0.5 bg-slate-900 border border-slate-600 text-white placeholder-slate-500 rounded font-mono text-right text-xs focus:outline-none focus:border-indigo-500"
-              />
+              <span className="text-slate-400">Included GST:</span>
+              <span className="text-white font-mono text-xs">₹{computedTax.toFixed(2)}</span>
             </div>
           </div>
 
@@ -598,10 +627,9 @@ export default function BillingSystem({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Generic Name / Composition</label>
+                <label className="block text-slate-400 font-semibold mb-1">Generic Name (Optional)</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Paracetamol"
                   value={instantMed.genericName}
                   onChange={(e) => setInstantMed({ ...instantMed, genericName: e.target.value })}
@@ -613,10 +641,10 @@ export default function BillingSystem({
                 <label className="block text-slate-400 font-semibold mb-1">Category Group</label>
                 <select
                   value={instantMed.category}
-                  onChange={(e) => setInstantMed({ ...instantMed, category: e.target.value as MedicineCategory })}
+                  onChange={(e) => setInstantMed({ ...instantMed, category: e.target.value as string })}
                   className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500 transition-colors"
                 >
-                  {Object.values(MedicineCategory).map((cat) => (
+                  {medicineGroups.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </select>
@@ -698,6 +726,15 @@ export default function BillingSystem({
                   />
                 </div>
               </div>
+              <div className="mt-2">
+                <label className="block text-slate-400 font-semibold mb-1">GST Tax Rate (%)</label>
+                <input
+                  type="number"
+                  value={instantMed.gstPercent}
+                  onChange={(e) => setInstantMed({ ...instantMed, gstPercent: parseFloat(e.target.value) || 0 })}
+                  className="w-full px-2 py-1 bg-slate-800 border border-slate-700 text-white rounded font-mono focus:outline-none focus:border-indigo-500 transition-colors"
+                />
+              </div>
 
               <div className="col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-800 mt-2">
                 <button
@@ -738,8 +775,8 @@ export default function BillingSystem({
             {/* Printable Invoice Container - Keep this light themed for printing */}
             <div className="flex-1 overflow-y-auto p-4 border border-slate-300 bg-white rounded-xl space-y-4 text-[11px] font-sans text-slate-900" id="receipt-print-area">
               <div className="text-center space-y-1">
-                <h3 className="text-base font-black text-black uppercase">Aman Medical Store & Clinic</h3>
-                <p className="text-[10px] text-slate-500">12, Ring Road Commercial Complex, Indore (M.P)</p>
+                <h3 className="text-base font-black text-black uppercase">{clinicSettings.name}</h3>
+                <p className="text-[10px] text-slate-500">{clinicSettings.address || "12, Ring Road Commercial Complex, Indore (M.P)"}</p>
                 <p className="text-[10px] font-mono">DL No: DL-20B-789456 | GSTIN: 23AABCA1234F1Z0</p>
                 <p className="text-[10px] font-mono">Contact: +91 98765 43210</p>
               </div>
@@ -768,7 +805,8 @@ export default function BillingSystem({
                     <tr key={item.medicineId + item.soldUnitType}>
                       <td className="py-1.5">
                         <div className="font-semibold text-slate-800">{item.name}</div>
-                        <span className="text-[9px] text-slate-400">Batch: {item.batchNumber} (Exp: {item.expiryDate})</span>
+                        <span className="text-[9px] text-slate-400 block">Batch: {item.batchNumber} (Exp: {item.expiryDate})</span>
+                        {(item.gstAmount || 0) > 0 && <span className="text-[8px] text-slate-500 block">Incl. GST: ₹{(item.gstAmount || 0).toFixed(2)} ({item.gstPercent || 0}%)</span>}
                       </td>
                       <td className="text-center">{item.quantitySold}</td>
                       <td className="text-right uppercase text-[9px]">{item.soldUnitType}</td>
@@ -791,7 +829,7 @@ export default function BillingSystem({
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span>GST Taxes:</span>
+                  <span>Included GST Taxes:</span>
                   <span>₹{invoiceToPrint.tax.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-xs font-extrabold text-slate-900 border-t border-slate-200 pt-1.5">

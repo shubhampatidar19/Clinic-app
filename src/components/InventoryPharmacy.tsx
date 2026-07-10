@@ -4,10 +4,12 @@
  */
 
 import React, { useState } from "react";
-import { Medicine, MedicineCategory } from "../types";
+import { Medicine} from "../types";
 import { Search, Plus, Trash2, Filter, AlertTriangle, Layers, Edit3, Check, CheckSquare, ListPlus, Send, FileSpreadsheet } from "lucide-react";
 
 interface InventoryPharmacyProps {
+  medicineGroups?: string[];
+  onUpdateMedicineGroups?: (groups: string[]) => void;
   medicines: Medicine[];
   onAddMedicine: (medicineData: Omit<Medicine, "id" | "createdAt" | "updatedAt" | "isDeleted">) => void;
   onUpdateStock: (id: string, newStock: number) => void;
@@ -16,6 +18,8 @@ interface InventoryPharmacyProps {
 }
 
 export default function InventoryPharmacy({
+  medicineGroups = ["Tablets", "Capsules", "Syrups", "Injections", "Creams", "Ointments", "Drops", "Surgical", "Consumables", "Ayurvedic", "Veterinary", "Others"],
+  onUpdateMedicineGroups,
   medicines,
   onAddMedicine,
   onUpdateStock,
@@ -23,7 +27,7 @@ export default function InventoryPharmacy({
   onUpdateMedicine
 }: InventoryPharmacyProps) {
   // Inventory UI Filter State
-  const [selectedCategory, setSelectedCategory] = useState<MedicineCategory | "ALL">("ALL");
+  const [selectedCategory, setSelectedCategory] = useState<string | "ALL">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [stockEditId, setStockEditId] = useState<string | null>(null);
   const [stockEditValue, setStockEditValue] = useState("");
@@ -39,6 +43,8 @@ export default function InventoryPharmacy({
 
   // Add Medicine Form state
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showGroupsManager, setShowGroupsManager] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
 
   const [showEditMedForm, setShowEditMedForm] = useState(false);
   const [editingMed, setEditingMed] = useState<any>({});
@@ -53,17 +59,18 @@ export default function InventoryPharmacy({
     purchasePrice: 1.0,
     mrp: 2.5,
     sellingPrice: 2.0,
+    gstPercent: 0,
     currentStock: 100,
     minimumStock: 15,
     rackNumber: "A-01",
-    category: MedicineCategory.TABLETS,
+    category: "Tablets",
     boxToStrips: 10,
     stripToTablets: 10
   });
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMed.name.trim() || !newMed.genericName.trim() || !newMed.batchNumber.trim()) return;
+    if (!newMed.name.trim() || !newMed.batchNumber.trim()) return;
     onAddMedicine(newMed);
     setShowAddForm(false);
     setNewMed({
@@ -79,7 +86,7 @@ export default function InventoryPharmacy({
       currentStock: 100,
       minimumStock: 15,
       rackNumber: "A-01",
-      category: MedicineCategory.TABLETS,
+      category: "Tablets",
       boxToStrips: 10,
       stripToTablets: 10
     });
@@ -210,7 +217,7 @@ export default function InventoryPharmacy({
         >
           All Medicines ({activeMeds.length})
         </button>
-        {Object.values(MedicineCategory).map((cat) => {
+        {medicineGroups.map((cat) => {
           const count = activeMeds.filter((m) => m.category === cat).length;
           return (
             <button
@@ -363,10 +370,9 @@ export default function InventoryPharmacy({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Generic Name / Composition</label>
+                <label className="block text-slate-400 font-semibold mb-1">Generic Name / Composition (Optional)</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Atorvastatin"
                   value={newMed.genericName}
                   onChange={(e) => setNewMed({ ...newMed, genericName: e.target.value })}
@@ -375,10 +381,9 @@ export default function InventoryPharmacy({
               </div>
 
               <div>
-                <label className="block text-slate-400 font-semibold mb-1">Brand Name / Manufacturer</label>
+                <label className="block text-slate-400 font-semibold mb-1">Brand Name / Manufacturer (Optional)</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Lipitor 10"
                   value={newMed.brand}
                   onChange={(e) => setNewMed({ ...newMed, brand: e.target.value })}
@@ -401,10 +406,10 @@ export default function InventoryPharmacy({
                 <label className="block text-slate-400 font-semibold mb-1">Group Category</label>
                 <select
                   value={newMed.category}
-                  onChange={(e) => setNewMed({ ...newMed, category: e.target.value as MedicineCategory })}
+                  onChange={(e) => setNewMed({ ...newMed, category: e.target.value as string })}
                   className="w-full px-3 py-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500 transition-colors"
                 >
-                  {Object.values(MedicineCategory).map((cat) => (
+                  {medicineGroups.map((cat) => (
                     <option key={cat} value={cat}>{cat}</option>
                   ))}
                 </select>
@@ -519,6 +524,15 @@ export default function InventoryPharmacy({
                     step="any"
                     value={newMed.sellingPrice}
                     onChange={(e) => setNewMed({ ...newMed, sellingPrice: parseFloat(e.target.value) || 0 })}
+                    className="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 text-white rounded font-mono focus:outline-none focus:border-indigo-500 transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">GST (%)</label>
+                  <input
+                    type="number"
+                    value={newMed.gstPercent || ""}
+                    onChange={(e) => setNewMed({ ...newMed, gstPercent: parseFloat(e.target.value) || 0 })}
                     className="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-700 text-white rounded font-mono focus:outline-none focus:border-indigo-500 transition-colors"
                   />
                 </div>
@@ -707,18 +721,18 @@ export default function InventoryPharmacy({
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 font-semibold mb-1">Generic Content Name</label>
+                  <label className="block text-slate-400 font-semibold mb-1">Generic Content Name (Optional)</label>
                   <input
-                    type="text" required
+                    type="text"
                     value={editingMed.genericName || ""}
                     onChange={(e) => setEditingMed({ ...editingMed, genericName: e.target.value })}
                     className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 font-semibold mb-1">Manufacturing Brand</label>
+                  <label className="block text-slate-400 font-semibold mb-1">Manufacturing Brand (Optional)</label>
                   <input
-                    type="text" required
+                    type="text"
                     value={editingMed.brand || ""}
                     onChange={(e) => setEditingMed({ ...editingMed, brand: e.target.value })}
                     className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
@@ -728,10 +742,10 @@ export default function InventoryPharmacy({
                   <label className="block text-slate-400 font-semibold mb-1">Drug Category</label>
                   <select
                     value={editingMed.category || "Tablets"}
-                    onChange={(e) => setEditingMed({ ...editingMed, category: e.target.value as MedicineCategory })}
+                    onChange={(e) => setEditingMed({ ...editingMed, category: e.target.value as string })}
                     className="w-full p-2.5 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:border-indigo-500"
                   >
-                    {Object.values(MedicineCategory).map(cat => (
+                    {medicineGroups.map(cat => (
                       <option key={cat} value={cat}>{cat}</option>
                     ))}
                   </select>
@@ -764,6 +778,15 @@ export default function InventoryPharmacy({
                     value={editingMed.sellingPrice || ""}
                     onChange={(e) => setEditingMed({ ...editingMed, sellingPrice: parseFloat(e.target.value) })}
                     className="w-full p-2.5 bg-slate-800 border border-slate-700 text-emerald-400 font-bold rounded-xl focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 font-semibold mb-1">GST (%)</label>
+                  <input
+                    type="number"
+                    value={editingMed.gstPercent || ""}
+                    onChange={(e) => setEditingMed({ ...editingMed, gstPercent: parseFloat(e.target.value) || 0 })}
+                    className="w-full p-2.5 bg-slate-800 border border-slate-700 text-amber-400 font-bold rounded-xl focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
@@ -824,6 +847,66 @@ export default function InventoryPharmacy({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+
+      {showGroupsManager && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 text-xs">
+          <div className="bg-slate-900 rounded-2xl w-full max-w-md p-6 border border-slate-800 shadow-2xl">
+            <h4 className="text-sm font-bold text-white mb-4 flex items-center gap-2"><Layers className="w-5 h-5 text-indigo-400" /> Manage Medicine Groups</h4>
+            
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto mb-4 border border-slate-800 p-2 rounded-xl">
+              {medicineGroups.map((group, idx) => (
+                <div key={idx} className="flex justify-between items-center bg-slate-800 p-2 rounded-lg">
+                  <span className="text-slate-200 font-semibold">{group}</span>
+                  <button
+                    onClick={() => {
+                      if (onUpdateMedicineGroups) {
+                        onUpdateMedicineGroups(medicineGroups.filter((_, i) => i !== idx));
+                      }
+                    }}
+                    className="p-1.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white rounded transition"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+              {medicineGroups.length === 0 && (
+                <div className="text-center text-slate-500 py-4">No groups added yet.</div>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="New Group Name..."
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                className="flex-1 p-2 bg-slate-800 border border-slate-700 text-white rounded-lg focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                onClick={() => {
+                  if (newGroupName.trim() && onUpdateMedicineGroups && !medicineGroups.includes(newGroupName.trim())) {
+                    onUpdateMedicineGroups([...medicineGroups, newGroupName.trim()]);
+                    setNewGroupName("");
+                  }
+                }}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition"
+              >
+                Add
+              </button>
+            </div>
+
+            <div className="flex justify-end pt-4 mt-4 border-t border-slate-800">
+              <button
+                onClick={() => setShowGroupsManager(false)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold rounded-lg transition"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
